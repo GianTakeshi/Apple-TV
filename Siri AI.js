@@ -5,11 +5,11 @@ function main(config) {
     "https://ip.net.coffee/",
   ];
 
-  // === 自动筛选四个地区节点（支持 US01、US-01、US 01 等命名格式） ===
+  // === 获取全部节点 ===
   const allNodes = [...new Set(
     (config.proxies ?? [])
-      .map(proxy => proxy.name)
-      .filter(name => /(?:^|[\s\-_])(?:US|SG|JP|TW)[-_ ]?\d+/i.test(name))
+      .map(proxy => proxy?.name)
+      .filter(Boolean)
   )];
 
   // === 创建 Siri AI 代理组 ===
