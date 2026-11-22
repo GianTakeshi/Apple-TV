@@ -5,7 +5,7 @@ function main(config) {
     "https://ip.net.coffee/",
   ];
 
-  // === 1. 开启 TLS/QUIC SNI 嗅探 + 关闭双栈 IPv6（防残缺 Wi-Fi IPv6 拖死或漏流） ===
+  // === 1. 开启 TLS/QUIC SNI 嗅探 + 关闭双栈 IPv6 ===
   config.sniffer ??= {};
   config.sniffer.enable = true;
   config.sniffer["override-destination"] ??= true;
@@ -14,15 +14,24 @@ function main(config) {
   config.dns ??= {};
   config.dns.ipv6 = false;
 
-  // === 2. 获取可用非港节点（自动剔除不支持 Apple 智能的香港节点） ===
+  // === 2. 获取可用非港节点，并把「AI 工具」放在 Siri AI 首位 ===
+  config["proxy-groups"] ??= [];
+
   const nonHkNodes = [...new Set(
     (config.proxies ?? [])
       .map(proxy => proxy?.name)
       .filter(name => name && !/HK|香港/i.test(name))
   )];
 
-  // === 3. 创建 Siri AI 代理组（不再默认关联含香港节点的 Plus Advantage） ===
-  config["proxy-groups"] ??= [];
+  const groupSet = new Set(config["proxy-groups"].map(item => item?.name));
+  const preferredGroups = ["AI 工具", "Plus Advantage"].filter(name => groupSet.has(name));
+
+  const siriNodes = [...new Set([
+    ...preferredGroups,
+    ...nonHkNodes
+  ])];
+
+  // === 3. 重建 Siri AI 代理组并置顶 ===
   config["proxy-groups"] = config["proxy-groups"].filter(
     item => item.name !== "Siri AI"
   );
@@ -30,12 +39,12 @@ function main(config) {
   config["proxy-groups"].unshift({
     name: "Siri AI",
     type: "select",
-    proxies: nonHkNodes.length > 0 ? nonHkNodes : ["DIRECT"]
+    proxies: siriNodes.length > 0 ? siriNodes : ["DIRECT"]
   });
 
   // === 4. Siri AI & Apple PCC 全量分流规则 ===
   const customRules = [
-    // 国内服务直连（保证本地定位与 Apple 国内 CDN 加速，不耗节点流量）
+    // 国内服务直连（保证本地定位与 Apple 国内 CDN 加速）
     "DOMAIN-SUFFIX,snssdk.com,DIRECT",
     "DOMAIN-SUFFIX,apps.mzstatic.com,DIRECT",
     "DOMAIN-SUFFIX,amap.com,DIRECT",
