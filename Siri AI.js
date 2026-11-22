@@ -5,40 +5,37 @@ function main(config) {
     "https://ip.net.coffee/",
   ];
 
-  // === 获取全部节点 ===
-  const allNodes = [...new Set(
+  // === 1. 开启 TLS/QUIC SNI 嗅探 + 关闭双栈 IPv6（防残缺 Wi-Fi IPv6 拖死或漏流） ===
+  config.sniffer ??= {};
+  config.sniffer.enable = true;
+  config.sniffer["override-destination"] ??= true;
+
+  config.ipv6 = false;
+  config.dns ??= {};
+  config.dns.ipv6 = false;
+
+  // === 2. 获取可用非港节点（自动剔除不支持 Apple 智能的香港节点） ===
+  const nonHkNodes = [...new Set(
     (config.proxies ?? [])
       .map(proxy => proxy?.name)
-      .filter(Boolean)
+      .filter(name => name && !/HK|香港/i.test(name))
   )];
 
-  // === 创建 Siri AI 代理组 ===
+  // === 3. 创建 Siri AI 代理组（不再默认关联含香港节点的 Plus Advantage） ===
   config["proxy-groups"] ??= [];
-
-  const plusExists = config["proxy-groups"].some(
-    item => item.name === "Plus Advantage"
-  );
-
-  const siriNodes = [...new Set([
-    ...(plusExists ? ["Plus Advantage"] : []),
-    ...allNodes
-  ])];
-
-  // 删除旧 Siri AI 代理组
   config["proxy-groups"] = config["proxy-groups"].filter(
     item => item.name !== "Siri AI"
   );
 
-  // 插入新的 Siri AI 代理组至首位
   config["proxy-groups"].unshift({
     name: "Siri AI",
     type: "select",
-    proxies: siriNodes.length > 0 ? siriNodes : ["DIRECT"]
+    proxies: nonHkNodes.length > 0 ? nonHkNodes : ["DIRECT"]
   });
 
-  // === Siri AI 分流规则 ===
+  // === 4. Siri AI & Apple PCC 全量分流规则 ===
   const customRules = [
-    // 国内服务直连（保证本地定位与 Apple 国内 CDN 加速）
+    // 国内服务直连（保证本地定位与 Apple 国内 CDN 加速，不耗节点流量）
     "DOMAIN-SUFFIX,snssdk.com,DIRECT",
     "DOMAIN-SUFFIX,apps.mzstatic.com,DIRECT",
     "DOMAIN-SUFFIX,amap.com,DIRECT",
@@ -49,7 +46,7 @@ function main(config) {
     "DOMAIN-SUFFIX,gs-loc-cn.apple.com,DIRECT",
     "DOMAIN-SUFFIX,ls-cn.apple.com,DIRECT",
 
-    // Siri AI & Apple Relay 代理
+    // Siri AI & Apple 智能 / PCC 全量代理
     "DOMAIN,api.ip.sb,Siri AI",
     "DOMAIN-SUFFIX,guzzoni.apple.com,Siri AI",
     "DOMAIN-SUFFIX,smoot.apple.com,Siri AI",
@@ -62,19 +59,26 @@ function main(config) {
     "DOMAIN-SUFFIX,apple-relay.akamaized.net,Siri AI",
     "DOMAIN-SUFFIX,apple-relay.mask.apple-dns.net,Siri AI",
     "DOMAIN-SUFFIX,cp4.cloudflare.com,Siri AI",
+    "DOMAIN-WILDCARD,mask-*.icloud.com,Siri AI",
     "DOMAIN-SUFFIX,mask.icloud.com,Siri AI",
     "DOMAIN-SUFFIX,mask-h2.icloud.com,Siri AI",
     "DOMAIN-SUFFIX,mask-api.icloud.com,Siri AI",
+    "DOMAIN-WILDCARD,mask-*.apple-dns.net,Siri AI",
     "DOMAIN-SUFFIX,mask.apple-dns.net,Siri AI",
     "DOMAIN-SUFFIX,mask-t.apple-dns.net,Siri AI",
     "DOMAIN-SUFFIX,mask-api.fe.apple-dns.net,Siri AI",
     "DOMAIN-SUFFIX,mask-api.fe2.apple-dns.net,Siri AI",
+    "DOMAIN,gateway.fe2.apple-dns.net,Siri AI",
+    "DOMAIN,default.fe2.apple-dns.net,Siri AI",
+    "DOMAIN,probe.me.apple-dns.net,Siri AI",
+    "DOMAIN,apac-mask.wrr.me.apple-dns.net,Siri AI",
     "DOMAIN-SUFFIX,ls.apple.com,Siri AI",
     "DOMAIN-SUFFIX,gateway.icloud.com,Siri AI",
     "DOMAIN-SUFFIX,probe.icloud.com,Siri AI",
     "DOMAIN-SUFFIX,metrics.icloud.com,Siri AI",
     "DOMAIN-SUFFIX,wps.apple.com,Siri AI",
     "DOMAIN-SUFFIX,apple-intelligence.apple.com,Siri AI",
+    "DOMAIN-WILDCARD,*-issuer.apple.com,Siri AI",
     "DOMAIN-SUFFIX,issuer.apple.com,Siri AI",
     "DOMAIN-SUFFIX,ropes.apple.com,Siri AI",
     "DOMAIN-SUFFIX,gateway-oblivious.apple.com,Siri AI"
@@ -94,15 +98,14 @@ function main(config) {
 
   customRules.push(...urlRules);
 
-  // === 幂等性更新规则：清理所有历史注入的规则（包括 Siri AI 和上面指定的直连规则） ===
+  // === 幂等性更新规则：清理历史注入规则并置顶 ===
   config.rules ??= [];
   const customRuleSet = new Set(customRules);
 
   config.rules = config.rules.filter(rule =>
-    !rule.endsWith(",Siri AI") && !customRuleSet.has(rule)
+    !String(rule).endsWith(",Siri AI") && !customRuleSet.has(rule)
   );
 
-  // 插入到最前列优先命中
   config.rules.unshift(...customRules);
 
   return config;
