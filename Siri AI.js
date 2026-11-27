@@ -2,6 +2,7 @@ function main(config) {
   // === 自定义代理网站列表（独立走「自用分流」策略组） ===
   const CUSTOM_GROUP_NAME = "自用分流";
   const customProxyUrls = [
+    "https://api.ip.sb/",
     "https://clash.md/",
     "https://ip.net.coffee/",
     "https://covart.cc/",
@@ -83,7 +84,6 @@ function main(config) {
     "DOMAIN-SUFFIX,ls-cn.apple.com,DIRECT",
 
     // Siri AI & Apple 智能 / PCC 全量代理
-    "DOMAIN,api.ip.sb,Siri AI",
     "DOMAIN-SUFFIX,guzzoni.apple.com,Siri AI",
     "DOMAIN-SUFFIX,smoot.apple.com,Siri AI",
     "DOMAIN-SUFFIX,siri.apple.com,Siri AI",
