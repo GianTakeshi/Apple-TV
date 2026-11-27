@@ -1,8 +1,12 @@
 function main(config) {
-  // === 自定义代理网站列表 ===
+  // === 自定义代理网站列表（独立走「自用分流」策略组） ===
+  const CUSTOM_GROUP_NAME = "自用分流";
   const customProxyUrls = [
     "https://clash.md/",
     "https://ip.net.coffee/",
+    "https://covart.cc/",
+    "https://tmdb.org/",
+    "https://themoviedb.org/",
   ];
 
   // === 1. 开启 TLS/QUIC SNI 嗅探 + 关闭双栈 IPv6 ===
@@ -14,33 +18,48 @@ function main(config) {
   config.dns ??= {};
   config.dns.ipv6 = false;
 
-  // === 2. 获取可用非港节点，并把「AI 工具」放在 Siri AI 首位 ===
+  // === 2. 获取节点列表 ===
   config["proxy-groups"] ??= [];
 
-  const nonHkNodes = [...new Set(
+  const allNodes = [...new Set(
     (config.proxies ?? [])
       .map(proxy => proxy?.name)
-      .filter(name => name && !/HK|香港/i.test(name))
+      .filter(Boolean)
   )];
 
+  const nonHkNodes = allNodes.filter(name => !/HK|香港/i.test(name));
+
   const groupSet = new Set(config["proxy-groups"].map(item => item?.name));
-  const preferredGroups = ["AI 工具", "Plus Advantage"].filter(name => groupSet.has(name));
+  const preferredSiriGroups = ["AI 工具", "Plus Advantage"].filter(name => groupSet.has(name));
 
   const siriNodes = [...new Set([
-    ...preferredGroups,
+    ...preferredSiriGroups,
     ...nonHkNodes
   ])];
 
-  // === 3. 重建 Siri AI 代理组并置顶 ===
+  const customGroupNodes = [...new Set([
+    ...(groupSet.has("Plus Advantage") ? ["Plus Advantage"] : []),
+    "DIRECT",
+    ...allNodes
+  ])];
+
+  // === 3. 重建「Siri AI」与「自用分流」代理组并置顶 ===
   config["proxy-groups"] = config["proxy-groups"].filter(
-    item => item.name !== "Siri AI"
+    item => item.name !== "Siri AI" && item.name !== CUSTOM_GROUP_NAME
   );
 
-  config["proxy-groups"].unshift({
-    name: "Siri AI",
-    type: "select",
-    proxies: siriNodes.length > 0 ? siriNodes : ["DIRECT"]
-  });
+  config["proxy-groups"].unshift(
+    {
+      name: "Siri AI",
+      type: "select",
+      proxies: siriNodes.length > 0 ? siriNodes : ["DIRECT"]
+    },
+    {
+      name: CUSTOM_GROUP_NAME,
+      type: "select",
+      proxies: customGroupNodes.length > 0 ? customGroupNodes : ["DIRECT"]
+    }
+  );
 
   // === 4. Siri AI & Apple PCC 全量分流规则 ===
   const customRules = [
@@ -93,7 +112,7 @@ function main(config) {
     "DOMAIN-SUFFIX,gateway-oblivious.apple.com,Siri AI"
   ];
 
-  // === 自定义域名自动加入代理 ===
+  // === 5. 自定义域名自动加入「自用分流」 ===
   const urlRules = customProxyUrls
     .map(url => {
       const host = url.trim()
@@ -101,19 +120,22 @@ function main(config) {
         .split("/")[0]
         .split(":")[0];
 
-      return host ? ("DOMAIN-SUFFIX," + host + ",Siri AI") : null;
+      return host ? ("DOMAIN-SUFFIX," + host + "," + CUSTOM_GROUP_NAME) : null;
     })
     .filter(Boolean);
 
   customRules.push(...urlRules);
 
-  // === 幂等性更新规则：清理历史注入规则并置顶 ===
+  // === 6. 幂等性更新规则：清理历史注入规则并置顶 ===
   config.rules ??= [];
   const customRuleSet = new Set(customRules);
 
-  config.rules = config.rules.filter(rule =>
-    !String(rule).endsWith(",Siri AI") && !customRuleSet.has(rule)
-  );
+  config.rules = config.rules.filter(rule => {
+    const r = String(rule);
+    return !r.endsWith(",Siri AI") &&
+      !r.endsWith("," + CUSTOM_GROUP_NAME) &&
+      !customRuleSet.has(r);
+  });
 
   config.rules.unshift(...customRules);
 
