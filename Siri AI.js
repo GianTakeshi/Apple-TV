@@ -43,12 +43,19 @@ function main(config) {
     ...allNodes
   ])];
 
-  // === 3. 重建「Siri AI」与「自用分流」代理组并置顶 ===
-  config["proxy-groups"] = config["proxy-groups"].filter(
+  // === 3. 重建「Siri AI」与「自用分流」，并按顺序排列：Plus Advantage → AI 工具 → Siri AI → 自用分流 → 其余 ===
+  const baseGroups = config["proxy-groups"].filter(
     item => item.name !== "Siri AI" && item.name !== CUSTOM_GROUP_NAME
   );
 
-  config["proxy-groups"].unshift(
+  const pinnedNames = ["Plus Advantage", "AI 工具"];
+  const pinnedGroups = pinnedNames
+    .map(name => baseGroups.find(item => item.name === name))
+    .filter(Boolean);
+  const restGroups = baseGroups.filter(item => !pinnedNames.includes(item.name));
+
+  config["proxy-groups"] = [
+    ...pinnedGroups,
     {
       name: "Siri AI",
       type: "select",
@@ -58,8 +65,9 @@ function main(config) {
       name: CUSTOM_GROUP_NAME,
       type: "select",
       proxies: customGroupNodes.length > 0 ? customGroupNodes : ["DIRECT"]
-    }
-  );
+    },
+    ...restGroups
+  ];
 
   // === 4. Siri AI & Apple PCC 全量分流规则 ===
   const customRules = [
