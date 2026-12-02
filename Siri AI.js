@@ -8,6 +8,8 @@ function main(config) {
     "https://covart.cc/",
     "https://tmdb.org/",
     "https://themoviedb.org/",
+    "https://fly-up.streamlit.app/",
+    "https://ord-sel.streamlit.app/",
   ];
 
   // === 1. 开启 TLS/QUIC SNI 嗅探 + 关闭双栈 IPv6 ===
